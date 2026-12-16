@@ -1,0 +1,661 @@
+uart:
+    - id: U2
+      tx_pin: GPIO14
+      rx_pin: GPIO15
+      baud_rate: 19200
+      parity: EVEN
+      stop_bits: 1
+
+modbus:
+    - id: modbus2
+      uart_id: U2
+      turnaround_time: 50ms
+
+modbus_controller:
+    - address: 0x1
+      id: modbus_telecommande_fast
+      update_interval: 2s
+      modbus_id: modbus2
+    - address: 0x1
+      id: modbus_telecommande_slow
+      update_interval: 30s
+      modbus_id: modbus2
+    - address: 0x1
+      id: modbus_telecommande_very_slow
+      update_interval: 1h
+      modbus_id: modbus2
+    - address: 0x1
+      id: modbus_telecommande_never
+      update_interval: never
+      modbus_id: modbus2
+
+external_components:
+  - source:
+      type: local
+      path: toug/esphome/components
+
+aldes_tone:
+  id: aldes_writer
+  uart_id: U2
+
+time:
+  - platform: homeassistant
+    id: homeassistant_time
+
+esphome:
+  on_boot:
+    - then:
+      - delay: 10s
+      - lambda: |-
+          // On considère que une fois récupérés ces registres ne peuvent plus être modifiés dans le T-One.
+          id(modbus_telecommande_never).update();
+
+script:
+  - id: update_mode_rbuv_telecommande
+    then:
+      - lambda: |-       
+          uint16_t  value = (uint16_t )id(registre_9_telecommande).state;
+          value = value & 0x00FF; 
+          std::string mode_str;
+          switch (value) {
+            case 5: mode_str = "Off"; break;
+            case 2: mode_str = "Clim"; break;
+            case 4: mode_str = "Chauffage"; break;
+            default: mode_str = "Unknown"; break;
+          }
+          id(mode_rbuv_telecommande).publish_state(mode_str);
+          ESP_LOGD("Mode RBUV télécommande", "Publish state %s", mode_str.c_str());
+
+
+sensor: 
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_never
+    name: "Version Firmware"
+    entity_category: diagnostic
+    icon: "mdi:package-up"
+    register_type: holding
+    address: 1
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_slow
+    name: "Durée ON"
+    register_type: holding
+    address: 3
+    value_type: U_WORD
+    device_class: duration
+    unit_of_measurement: "min"
+    icon: mdi:timer
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_never
+    name: "Identifiant IHM"
+    id: identifiant_ihm
+    icon: mdi:identifier
+    entity_category: diagnostic
+    register_type: holding
+    address: 14
+    value_type: U_DWORD_R
+    response_size: 4
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_slow
+    name: "Protection compresseur"
+    entity_category: diagnostic
+    register_type: holding
+    address: 51
+    icon: "mdi:security" # Icône appropriée pour la protection ou l'état
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_slow
+    name: "Courant Compresseur"
+    state_class: measurement
+    register_type: holding
+    address: 49
+    value_type: U_WORD
+    unit_of_measurement: "A"
+    accuracy_decimals: 2
+    icon: mdi:current-ac
+    filters:
+      - multiply: 0.01
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_slow
+    name: "Vitesse ventilateur UI"
+    state_class: measurement
+    register_type: holding
+    address: 61
+    value_type: U_WORD
+    unit_of_measurement: "rpm"
+    accuracy_decimals: 0
+    icon: "mdi:fan-speed-3" # Vitesse réelle du ventilateur
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_slow
+    id: consigne_ventilateur_ui_lue
+    name: "Consigne ventilateur UI"
+    register_type: holding
+    address: 60
+    value_type: U_WORD
+    unit_of_measurement: "rpm"
+    accuracy_decimals: 1
+    icon: "mdi:fan-speed-1" # Icône pour la consigne de vitesse du ventilateur
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_slow
+    id: consigne_compresseur_lue
+    name: "Consigne compresseur"
+    register_type: holding
+    address: 65
+    value_type: U_WORD
+    unit_of_measurement: "Hz"
+    accuracy_decimals: 1
+    icon: "mdi:sine-wave" # Icône pour la fréquence/vitesse
+    filters:
+      - multiply: 0.1
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_slow
+    name: "Fréquence compresseur"
+    state_class: measurement
+    register_type: holding
+    address: 66
+    value_type: S_WORD
+    unit_of_measurement: "Hz"
+    accuracy_decimals: 1
+    icon: "mdi:sine-wave" # Icône pour la fréquence de rotation
+    filters:
+      - multiply: 0.1
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_very_slow
+    name: "Temps compresseur ON"
+    register_type: holding
+    address: 72
+    value_type: U_DWORD
+    device_class: duration
+    # state_class: total_increasing  # Si c'est un compteur cumulatif
+    unit_of_measurement: "s"
+    icon: "mdi:timer-play-outline"
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_slow
+    name: "EEV1"
+    register_type: holding
+    address: 104
+    value_type: U_WORD
+    unit_of_measurement: "Pls"
+    icon: "mdi:valve"
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_slow
+    name: "EEV2"
+    register_type: holding
+    address: 105
+    value_type: U_WORD
+    unit_of_measurement: "Pls"
+    icon: "mdi:valve"
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_slow
+    name: "Niveau Ventilation UE"
+    register_type: holding
+    address: 106
+    value_type: U_WORD
+    icon: mdi:fan-speed-1
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_slow
+    name: "Température Air Repris"
+    device_class: temperature
+    state_class: measurement
+    register_type: holding
+    address: 111
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    icon: "mdi:thermometer"
+    filters:
+      - multiply: 0.01
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_slow
+    name: "Température extérieure"
+    device_class: temperature
+    state_class: measurement
+    register_type: holding
+    address: 112
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 2
+    icon: "mdi:thermometer-minus" # Icône pour l'extérieur
+    filters:
+      - multiply: 0.01
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_slow
+    name: "Température Échangeur UI"
+    device_class: temperature
+    state_class: measurement
+    register_type: holding
+    address: 114
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    icon: "mdi:thermometer"
+    filters:
+      - multiply: 0.01
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_slow
+    name: "Température Échangeur UE"
+    device_class: temperature
+    state_class: measurement
+    register_type: holding
+    address: 115
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 2
+    icon: "mdi:thermometer"
+    filters:
+      - multiply: 0.01
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_slow
+    name: "Sortie compresseur"
+    device_class: temperature
+    state_class: measurement
+    register_type: holding
+    address: 117
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 2
+    icon: "mdi:fire" # Icône pour une température de sortie/chaude
+    filters:
+      - multiply: 0.01
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_very_slow
+    name: "Heures Ventilateur"
+    register_type: holding
+    address: 125
+    value_type: U_WORD
+    unit_of_measurement: "h"
+    icon: mdi:clock-outline
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_very_slow
+    name: "Heures Compresseur"
+    register_type: holding
+    address: 127
+    value_type: U_WORD
+    unit_of_measurement: "h"
+    icon: mdi:clock-outline
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_very_slow
+    name: "Filtre"
+    register_type: holding
+    address: 130
+    value_type: U_WORD
+    icon: mdi:air-filter
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_slow
+    name: "PSE Débit Nominal"
+    register_type: holding
+    address: 247
+    value_type: U_WORD
+    unit_of_measurement: "Pa"
+    icon: "mdi:gauge"
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_slow
+    name: "PSE Débit Mini"
+    register_type: holding
+    address: 248
+    value_type: U_WORD
+    unit_of_measurement: "Pa"
+    icon: "mdi:gauge"
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_slow
+    name: "Débit Mini 1 Bouche"
+    register_type: holding
+    address: 249
+    value_type: U_WORD
+    unit_of_measurement: "m³/h"
+    icon: "mdi:weather-windy"
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_slow
+    name: "Débit Nominal"
+    register_type: holding
+    address: 250
+    value_type: U_WORD
+    unit_of_measurement: "m³/h"
+    icon: "mdi:weather-windy"
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_slow
+    name: "Pression Statique"
+    register_type: holding
+    address: 251
+    value_type: U_WORD
+    unit_of_measurement: "Pa"
+    icon: "mdi:gauge"
+
+  # --- Consignes de zone (20-25) ---
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_fast
+    name: "Consigne zone ${K1a}"
+    id: consigne_k1a
+    device_class: temperature
+    register_type: holding
+    address: 20
+    value_type: U_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 2
+    icon: "mdi:thermostat"
+    filters:
+      - multiply: 0.01
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_fast
+    name: "Consigne zone ${K1b}"
+    id: consigne_k1b
+    device_class: temperature
+    register_type: holding
+    address: 25
+    value_type: U_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 2
+    icon: "mdi:thermostat"
+    filters:
+      - multiply: 0.01
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_fast
+    name: "Consigne zone ${K2}"
+    id: consigne_k2
+    device_class: temperature
+    register_type: holding
+    address: 21
+    value_type: U_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 2
+    icon: "mdi:thermostat"
+    filters:
+      - multiply: 0.01
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_fast
+    name: "Consigne zone ${K3}"
+    id: consigne_k3
+    device_class: temperature
+    register_type: holding
+    address: 22
+    value_type: U_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 2
+    icon: "mdi:thermostat"
+    filters:
+      - multiply: 0.01
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_fast
+    name: "Consigne zone ${K4}"
+    id: consigne_k4
+    device_class: temperature
+    register_type: holding
+    address: 23
+    value_type: U_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 2
+    icon: "mdi:thermostat"
+    filters:
+      - multiply: 0.01
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_fast
+    name: "Consigne zone ${K5}"
+    id: consigne_k5
+    device_class: temperature
+    register_type: holding
+    address: 24
+    value_type: U_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 2
+    icon: "mdi:thermostat"
+    filters:
+      - multiply: 0.01
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_fast
+    name: "Consigne zone ${K6}"
+    id: consigne_k6
+    device_class: temperature
+    register_type: holding
+    address: 26
+    value_type: U_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 2
+    icon: "mdi:thermostat"
+    filters:
+      - multiply: 0.01
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_fast
+    name: "Consigne zone ${K7}"
+    id: consigne_k7
+    device_class: temperature
+    register_type: holding
+    address: 27
+    value_type: U_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 2
+    icon: "mdi:thermostat"
+    filters:
+      - multiply: 0.01
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_fast
+    name: "Consigne zone ${K8}"
+    id: consigne_k8
+    device_class: temperature
+    register_type: holding
+    address: 28
+    value_type: U_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 2
+    icon: "mdi:thermostat"
+    filters:
+      - multiply: 0.01
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_slow
+    name: "Température ${K1a}"      
+    id: temperature_k1a    
+    disabled_by_default: false 
+    device_class: temperature
+    state_class: measurement
+    register_type: holding
+    address: 36
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.01
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_slow
+    name: "Température ${K1b}"   
+    id: temperature_k1b       
+    disabled_by_default: false 
+    device_class: temperature
+    state_class: measurement
+    register_type: holding
+    address: 41
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.01
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_slow
+    name: "Température ${K2}"
+    id: temperature_k2       
+    disabled_by_default: false
+    device_class: temperature
+    state_class: measurement
+    register_type: holding
+    address: 37
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.01
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_slow
+    name: "Température ${K3}"
+    id: temperature_k3 
+    disabled_by_default: false
+    device_class: temperature
+    state_class: measurement
+    register_type: holding
+    address: 38
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.01
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_slow
+    name: "Température ${K4}"
+    id: temperature_k4
+    disabled_by_default: false 
+    device_class: temperature
+    state_class: measurement
+    register_type: holding
+    address: 39
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.01
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_slow
+    name: "Température ${K5}"
+    id: temperature_k5
+    disabled_by_default: false 
+    device_class: temperature
+    state_class: measurement
+    register_type: holding
+    address: 40
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.01
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_slow
+    name: "Température ${K6}"
+    id: temperature_k6
+    disabled_by_default: false 
+    device_class: temperature
+    state_class: measurement
+    register_type: holding
+    address: 42
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.01
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_slow
+    name: "Température ${K7}"
+    id: temperature_k7
+    disabled_by_default: false 
+    device_class: temperature
+    state_class: measurement
+    register_type: holding
+    address: 43
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.01
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_slow
+    name: "Température ${K8}"
+    id: temperature_k8
+    disabled_by_default: false 
+    device_class: temperature
+    state_class: measurement
+    register_type: holding
+    address: 44
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.01
+# Supprime les consignes non utilisées 
+  - id: !remove ${nombre_thermostats | int < 2 and "consigne_k2"}      
+  - id: !remove ${nombre_thermostats | int < 3 and "consigne_k3"}   
+  - id: !remove ${nombre_thermostats | int < 4 and "consigne_k4"} 
+  - id: !remove ${nombre_thermostats | int < 5 and "consigne_k5"} 
+  - id: !remove ${nombre_thermostats | int < 6 and "consigne_k6"} 
+  - id: !remove ${nombre_thermostats | int < 7 and "consigne_k7"} 
+  - id: !remove ${nombre_thermostats | int < 8 and "consigne_k8"} 
+# Supprime les temperatures non utilisées   
+  - id: !remove ${nombre_thermostats | int < 2 and "temperature_k2"}
+  - id: !remove ${nombre_thermostats | int < 3 and "temperature_k3"}  
+  - id: !remove ${nombre_thermostats | int < 4 and "temperature_k4"}  
+  - id: !remove ${nombre_thermostats | int < 5 and "temperature_k5"}  
+  - id: !remove ${nombre_thermostats | int < 6 and "temperature_k6"}  
+  - id: !remove ${nombre_thermostats | int < 7 and "temperature_k7"}  
+  - id: !remove ${nombre_thermostats | int < 8 and "temperature_k8"}  
+  
+number:
+  - platform: modbus_controller
+    modbus_controller_id: modbus_telecommande_slow
+    id: registre_9_telecommande
+    internal: true
+    register_type: holding
+    address: 9
+    value_type: U_WORD
+    on_value:
+      - lambda: |-
+            id(update_mode_rbuv_telecommande).execute();  
+ 
+select:
+  - platform: template
+    name: "Mode RBUV Télécommande"
+    id: mode_rbuv_telecommande
+    icon: "mdi:air-conditioner"
+    options:
+      - "Off"
+      - "Clim"
+      - "Chauffage"
+    lambda: |-
+      id(update_mode_rbuv_telecommande).execute();
+      return std::string(id(mode_rbuv_telecommande).current_option());
+    set_action:
+      - component.suspend: modbus_telecommande_fast
+      - component.suspend: modbus_telecommande_slow
+      - component.suspend: modbus_telecommande_very_slow
+      - delay: 2s
+      - lambda: |-
+          if (x == "Off") { id(aldes_writer)->set_off(); }
+          else if (x == "Clim") { id(aldes_writer)->set_clim_confort(); }
+          else if (x == "Chauffage") { id(aldes_writer)->set_chauffage_confort(); }
+      - delay: 1s
+      - component.resume: modbus_telecommande_fast
+      - component.resume: modbus_telecommande_slow
+      - component.resume: modbus_telecommande_very_slow

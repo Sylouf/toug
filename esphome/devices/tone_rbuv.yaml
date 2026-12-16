@@ -1,0 +1,22 @@
+esphome:
+  name: "toug-${TOne}"
+  comment: "${description}"
+  build_path: "./.build/toug-${TOne}/"
+  friendly_name : "${name}"   
+
+packages:
+  usb: !include usb.yaml
+  telecommande_rbuv: !include telecommande_rbuv.yaml
+  
+substitutions:
+  K1a: K1a
+  K1b: K1b # Normalement identique à K1a
+  K2: K2
+  K3: K3
+  K4: K4
+  K5: K5
+  K6: K6
+  K7: K7
+  K8: K8
+  K9: K9
+

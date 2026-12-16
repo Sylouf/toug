@@ -1,0 +1,10 @@
+substitutions:
+  slug: toug-rbuv
+  name: TOUG RBUV
+  description: Passerelle wifi locale pour le T.one RBUV
+  
+packages:
+  <<: !include_dir_named common
+  board: !include boards/wt32-eth01_wifi.yaml
+  device: !include devices/tone_rbuv.yaml
+  
