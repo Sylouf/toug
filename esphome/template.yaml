@@ -38,7 +38,7 @@ substitutions:
 packages:
   remote_package:
     url: https://github.com/Sylouf/toug
-    ref: main
+    ref: rbuv
     refresh: 300s
     files:
       # 5/ Décommenter la configuration à télécharger
