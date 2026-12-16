@@ -31,8 +31,10 @@ modbus_controller:
 
 external_components:
   - source:
-      type: local
-      path: toug/esphome/components
+      type: git
+      url: ${repo_url}
+      ref: ${repo_branch}
+      path: esphome/components
 
 aldes_tone:
   id: aldes_writer

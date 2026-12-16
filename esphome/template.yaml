@@ -27,7 +27,8 @@ substitutions:
   version: #V1.0 (2025) ou V2.0 (2026)
   
   # 6/ Voir ci-dessous
-  
+  repo_url: https://github.com/Sylouf/toug
+  repo_branch: rbuv
 
 ## Customization area
 ##### My customization - Start #####
@@ -37,8 +38,8 @@ substitutions:
 ## Choix et téléchargement de la configuration ESPHome
 packages:
   remote_package:
-    url: https://github.com/Sylouf/toug
-    ref: rbuv
+    url: ${repo_url}
+    ref: ${repo_branch}
     refresh: 300s
     files:
       # 5/ Décommenter la configuration à télécharger
